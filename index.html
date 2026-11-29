@@ -605,15 +605,34 @@ function dueIds(){const now=Date.now();return Object.keys(S.items).filter(id=>AL
 function weakList(){return OBJ.filter(o=>S.intro[o.id]&&S.obj[o.id]&&S.obj[o.id].a>=2).map(o=>({o,s:TW[o.tier]*(1-acc(o.id))})).sort((a,b)=>b.s-a.s).map(x=>x.o)}
 const introCount=()=>OBJ.filter(o=>S.intro[o.id]).length;
 function projection(){const I=introCount(),R=OBJ.length-I,sd=Object.values(S.days).filter(d=>d.n>0).length,pace=sd>=3?Math.max(.3,I/sd):1.2;return new Date(dayStart()+(Math.ceil(R/pace*7/6)+14)*DAY)}
-const SFX=(()=>{let ac=null;const T={tick:t=>t(1900,0,.025,'square',.008),
-ok:t=>{t(880,0,.08,'triangle',.045);t(1320,.07,.13,'triangle',.04)},
-bad:t=>t(240,0,.2,'sawtooth',.018,150),
-done:t=>[660,880,1100,1320].forEach((f,i)=>t(f,i*.08,.16,'triangle',.035)),
-level:t=>[880,1320,1760].forEach((f,i)=>t(f,i*.09,.2,'triangle',.04))};
+const SFX=(()=>{let ac=null;const T={tick:(t)=>t(1900,0,.025,'square',.008),
+nav:(t,n)=>{n(0,.09,.03,1200,5000);t(700,0,.06,'sine',.02,1400)},
+flip:(t,n)=>n(0,.08,.045,3000,7000),
+start:(t)=>[523,784,1046].forEach((f,i)=>t(f,i*.06,.1,'triangle',.035)),
+select:(t)=>t(1200,0,.04,'triangle',.03),
+pick:(t)=>t(1500,0,.03,'square',.012),
+up:(t)=>t(1000,0,.045,'triangle',.03,1300),
+down:(t)=>t(1000,0,.045,'triangle',.03,760),
+flag:(t)=>{t(1400,0,.045,'square',.014);t(1400,.07,.045,'square',.014)},
+unlock:(t)=>[523,659,784,1046,1318].forEach((f,i)=>t(f,i*.055,.14,'triangle',.03)),
+brk:(t)=>{t(440,0,.45,'sine',.03);t(660,.18,.55,'sine',.025)},
+ok:(t)=>{t(880,0,.08,'triangle',.045);t(1320,.07,.13,'triangle',.04)},
+bad:(t)=>t(240,0,.2,'sawtooth',.018,150),
+done:(t)=>[660,880,1100,1320].forEach((f,i)=>t(f,i*.08,.16,'triangle',.035)),
+level:(t)=>[880,1320,1760].forEach((f,i)=>t(f,i*.09,.2,'triangle',.04))};
 function ctx(){if(!ac){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;ac=new A()}if(ac.state==='suspended')ac.resume();return ac}
 function tone(f,t0,dur,type,vol,f2){const a=ctx();if(!a)return;const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+t0;o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+dur);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+dur+.03)}
-return{play(k){if(!S||!S.set||S.set.snd===false||!T[k])return;try{T[k](tone)}catch(e){}}}})();
-document.addEventListener('click',e=>{if(e.target.closest('.btn,.chip,.opt,.gb,nav.tabs a,[data-open],.lab,.flash,.flip'))SFX.play('tick')},true);
+function noise(t0,dur,vol,f1,f2){const a=ctx();if(!a)return;const len=Math.max(1,Math.floor(a.sampleRate*dur)),buf=a.createBuffer(1,len,a.sampleRate),d=buf.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;const s=a.createBufferSource(),bp=a.createBiquadFilter(),g=a.createGain(),t=a.currentTime+t0;s.buffer=buf;bp.type='bandpass';bp.Q.value=1.2;bp.frequency.setValueAtTime(f1,t);bp.frequency.exponentialRampToValueAtTime(f2,t+dur);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+dur);s.connect(bp);bp.connect(g);g.connect(a.destination);s.start(t);s.stop(t+dur+.02)}
+return{play(k){if(!S||!S.set||S.set.snd===false||!T[k])return;try{T[k](tone,noise)}catch(e){}}}})();
+const SMAP=[['#conf button,.spopts .btn,#gr button,#sub,#sy,#snd .chip',null],
+['nav.tabs a,.brand,.hb,a.gear','nav'],
+['.flash,.flip,#rv,#cpv,#cnx','flip'],
+['#go,#oc,#resume,#sx,[data-x],#spgo,#again,[data-drill],[data-lab],#rvw,#do','start'],
+['.chip','select'],['.opt','pick'],
+['[data-u],[data-p]','up'],['[data-d],[data-m]','down'],
+['#fl','flag'],
+['.btn,.gb,[data-open],.lab,summary','tick']];
+document.addEventListener('click',e=>{for(const [sel,k] of SMAP){if(e.target.closest(sel)){if(k)SFX.play(k);return}}},true);
 function fx(k){SFX.play(k);const st=$('#stage');if(!st)return;st.classList.remove('fx-ok','fx-bad');void st.offsetWidth;st.classList.add('fx-'+k)}
 
 /* ---------- session engine ---------- */
@@ -676,7 +695,7 @@ function onAnswer(id,ok,q,xp){
 /* ---------- renderers ---------- */
 function head(it){const o=OBJM[it.o];return `<div class="tagrow"><span class="tier t-${o.tier}">${TN[o.tier]}</span><span class="mono dim small">${o.id} · ${esc(o.t)}</span></div>`}
 function briefHTML(o){return `<div class="brief"><ul class="pts">${o.pts.map(p=>`<li>${esc(p)}</li>`).join('')}</ul><div class="box"><div class="lbl cy">How the exam asks</div><p>${esc(o.ex)}</p></div>${o.cf.length?`<div class="box"><div class="lbl mg">Commonly confused</div>${o.cf.map(c=>`<p><b>${esc(c[0])}</b> vs <b>${esc(c[1])}</b>: ${esc(c[2])}</p>`).join('')}</div>`:''}<div class="hook"><span class="lbl">Memory hook</span>${esc(o.hk)}</div></div>`}
-function renderBrief(st,id){const o=OBJM[id];st.innerHTML=`<div class="lbl mg">New objective unlocked · briefing (~2 min)</div><div class="tagrow"><span class="tier t-${o.tier}">${TN[o.tier]}</span><span class="mono dim small">Domain ${o.d}</span></div><h2>${o.id} ${esc(o.t)}</h2>${briefHTML(o)}<button class="btn pri" id="nx">Start questions ▸</button>`;$('#nx').onclick=advance}
+function renderBrief(st,id){SFX.play('unlock');const o=OBJM[id];st.innerHTML=`<div class="lbl mg">New objective unlocked · briefing (~2 min)</div><div class="tagrow"><span class="tier t-${o.tier}">${TN[o.tier]}</span><span class="mono dim small">Domain ${o.d}</span></div><h2>${o.id} ${esc(o.t)}</h2>${briefHTML(o)}<button class="btn pri" id="nx">Start questions ▸</button>`;$('#nx').onclick=advance}
 function renderQ(st,it,cb){
  const ord=shuffle(it.c.map((_,i)=>i));let sel=null;
  st.innerHTML=head(it)+`<p class="q">${esc(it.q)}</p>${it.log?`<pre class="log">${esc(it.log)}</pre>`:''}<div class="opts">${ord.map((i,k)=>`<button class="opt" data-i="${i}"><span class="key">${'ABCD'[k]}</span><span>${esc(it.c[i])}</span></button>`).join('')}</div><div class="conf" id="conf" hidden><div class="lbl">Lock in: how sure are you?</div><div class="row3"><button class="btn" data-q="g">Guessed</button><button class="btn" data-q="u">Unsure</button><button class="btn" data-q="k">Knew it</button></div></div><div id="fb"></div>`;
@@ -732,7 +751,7 @@ function renderP(st,p,cb){
 }
 function renderElab(st,id){const e=ELAB[id],o=OBJM[id];st.innerHTML=`<div class="lbl mg">Elaboration · think it through</div><div class="tagrow"><span class="mono dim small">${o.id} · ${esc(o.t)}</span></div><p class="q">${esc(e[0])}</p><textarea id="ea" rows="4" placeholder="Jot your answer (optional). Explaining it in your own words is what makes it stick."></textarea><button class="btn pri" id="sh">Show model answer</button><div id="fb"></div>`;
  $('#sh').onclick=()=>{$('#sh').remove();$('#fb').innerHTML=`<div class="box"><div class="lbl cy">Model answer</div><p>${esc(e[1])}</p></div><button class="btn pri" id="nx">Next ▸</button>`;addXP(4);save();$('#nx').onclick=advance}}
-function renderBreak(st){st.innerHTML=`<div class="center"><div class="lbl mg">Break protocol</div><h2>Take 5.</h2><p>You've been at it for about 27 minutes. Stand up, drink some water, look at something far away. Short breaks keep focus high in long sessions.</p><button class="btn pri" id="nx">Resume ▸</button></div>`;$('#nx').onclick=advance}
+function renderBreak(st){SFX.play('brk');st.innerHTML=`<div class="center"><div class="lbl mg">Break protocol</div><h2>Take 5.</h2><p>You've been at it for about 27 minutes. Stand up, drink some water, look at something far away. Short breaks keep focus high in long sessions.</p><button class="btn pri" id="nx">Resume ▸</button></div>`;$('#nx').onclick=advance}
 function doneHTML(){
  const s=SES.st,dur=SES.endAt-SES.start,tom=Object.values(S.items).filter(it=>it.due<dayStart()+2*DAY).length;
  return `<section class="panel glow center"><div class="lbl mg">Session complete</div><h1>${SES.mode==='daily'?'Done for today.':'Session logged.'}</h1><div class="stats"><div><b>${s.n}</b><span>answered</span></div><div><b>${s.n?P(s.ok/s.n):'—'}</b><span>accuracy</span></div><div><b>+${s.xp}</b><span>XP</span></div><div><b>${fmt(dur)}</b><span>time</span></div><div><b>${liveStreak()}</b><span>day streak</span></div><div><b>${tom}</b><span>due by tomorrow</span></div></div><div class="row2"><button class="btn pri" id="dh">Back to HUD</button><button class="btn" id="do">Keep going (Overclock)</button></div></section>`;
