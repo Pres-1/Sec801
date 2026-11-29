@@ -598,7 +598,7 @@ const LV=[[0,'Recruit'],[600,'Operator'],[1800,'Specialist'],[4000,'Defender'],[
 let S,SES=null,EX=null,GD=1,CD=null,showGrid=false,confirmSub=false;
 const blank=()=>({v:1,items:{},obj:{},intro:{},elab:{},days:{},xp:0,streak:0,last:0,nt:{d:0,n:0},set:{mins:30,cap:15},exams:[],ans:0,exIP:null});
 function load(){let d=null;try{d=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}S=Object.assign(blank(),d&&typeof d==='object'?d:{});S.set=Object.assign({mins:30,cap:15},S.set||{});EX=S.exIP||null}
-function save(){checkAch();S.exIP=EX&&!EX.done?EX:null;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function save(){checkAch();if(S)S._mod=Date.now();syncSoon();S.exIP=EX&&!EX.done?EX:null;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 function today(){const k=String(dayStart());if(!S.days[k])S.days[k]={ms:0,n:0};return S.days[k]}
 function act(){const t=dayStart();if(S.last!==t){S.streak=Math.round((t-S.last)/DAY)===1?S.streak+1:1;S.last=t}}
@@ -1029,10 +1029,50 @@ function renderBadges(){const got=ACHS.filter(a=>S.ach&&S.ach[a[0]]).length;$('#
 document.addEventListener('click',e=>{const g=e.target.closest('[data-gym]');if(g){e.preventDefault();startSession('gym');return}const q=e.target.closest('[data-qr]');if(q){e.preventDefault();startQR(q.dataset.qr)}});
 SMAP.unshift(['[data-gym],[data-qr]','start'],['[data-qi]',null]);
 
+const SYNC_FILE='sec801.json';
+/* ===================== SYNC via private GitHub gist ===================== */
+const SYNC_CFG='studyapps_sync_cfg',GDESC='Study apps sync data (Sec801 + Chem1). Do not edit.';
+let SYC=(()=>{try{return JSON.parse(localStorage.getItem(SYNC_CFG)||'{}')||{}}catch(e){return{}}})(),SYBUSY=false,SYT=null;
+function sycSave(){try{localStorage.setItem(SYNC_CFG,JSON.stringify(SYC))}catch(e){}}
+function persistRaw(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+async function gh(path,opt){opt=opt||{};const h={'Authorization':'Bearer '+SYC.tok,'Accept':'application/vnd.github+json'};if(opt.body)h['Content-Type']='application/json';const r=await fetch('https://api.github.com'+path,{method:opt.method||'GET',headers:h,body:opt.body,cache:'no-store'});if(!r.ok)throw new Error(r.status===401?'Token rejected (expired or wrong)':r.status===404?'Not found (token needs the gist scope)':'GitHub error '+r.status);return r.json()}
+async function ensureGist(){if(SYC.gid)return SYC.gid;const list=await gh('/gists?per_page=100');const g=(list||[]).find(x=>x.description===GDESC);if(g){SYC.gid=g.id}else{const n=await gh('/gists',{method:'POST',body:JSON.stringify({description:GDESC,public:false,files:{'README.md':{content:'Progress data for your study apps. Leave this alone; the apps update it automatically.'}}})});SYC.gid=n.id}sycSave();return SYC.gid}
+function mergeS(L,R){if(!R||typeof R!=='object')return L;const M=Object.assign({},L),mx=(a,b)=>Math.max(a||0,b||0),ks=(a,b)=>[...new Set([...Object.keys(a||{}),...Object.keys(b||{})])];
+ M.items={};ks(L.items,R.items).forEach(id=>{const a=(L.items||{})[id],b=(R.items||{})[id];M.items[id]=!a?b:!b?a:((b.seen||0)>(a.seen||0)?b:a)});
+ M.obj={};ks(L.obj,R.obj).forEach(o=>{const a=(L.obj||{})[o],b=(R.obj||{})[o];M.obj[o]=!a?b:!b?a:((b.a||0)>(a.a||0)?b:a)});
+ M.intro={};ks(L.intro,R.intro).forEach(o=>{const a=(L.intro||{})[o],b=(R.intro||{})[o];M.intro[o]=a&&b?Math.min(a,b):(a||b)});
+ M.days={};ks(L.days,R.days).forEach(k=>{const a=(L.days||{})[k]||{},b=(R.days||{})[k]||{};M.days[k]={ms:mx(a.ms,b.ms),n:mx(a.n,b.n),xp:mx(a.xp,b.xp)}});
+ ['xp','ans','best','gymOk'].forEach(k=>{M[k]=mx(L[k],R[k])});
+ if((R.last||0)>(L.last||0)){M.last=R.last;M.streak=R.streak}else if(R.last===L.last)M.streak=mx(L.streak,R.streak);
+ const ln=L.nt||{},rn=R.nt||{};M.nt=ln.d===rn.d?{d:ln.d,n:mx(ln.n,rn.n)}:((rn.d||0)>(ln.d||0)?rn:ln);
+ const ex={};[...(L.exams||[]),...(R.exams||[])].forEach(e=>{if(e&&e.t)ex[e.t]=e});M.exams=Object.values(ex).sort((a,b)=>a.t-b.t);
+ M.miss={};ks(L.miss,R.miss).forEach(id=>{const a=(L.miss||{})[id],b=(R.miss||{})[id];if(!a||!b){M.miss[id]=a||b;return}if((b.t||0)>(a.t||0))M.miss[id]=b;else if((a.t||0)>(b.t||0))M.miss[id]=a;else M.miss[id]=Object.assign({},a,{n:mx(a.n,b.n),fx:(a.fx||b.fx)?1:0})});
+ M.ach={};ks(L.ach,R.ach).forEach(k=>{const a=(L.ach||{})[k],b=(R.ach||{})[k];M.ach[k]=a&&b?Math.min(a,b):(a||b)});
+ ['qbest','elab'].forEach(f=>{M[f]={};ks(L[f],R[f]).forEach(k=>{M[f][k]=mx((L[f]||{})[k],(R[f]||{})[k])})});
+ if((R._mod||0)>(L._mod||0))M.set=Object.assign({},L.set||{},R.set||{});
+ M._mod=mx(L._mod,R._mod);M.exIP=L.exIP;return M}
+async function syncNow(){if(!SYC.tok||SYBUSY||!S)return;SYBUSY=true;updSyncUI();
+ try{const gid=await ensureGist();let g;try{g=await gh('/gists/'+gid)}catch(e){if(/Not found/.test(e.message)){SYC.gid='';sycSave();g=await gh('/gists/'+await ensureGist())}else throw e}
+  const f=g.files&&g.files[SYNC_FILE];let txt=null;if(f)txt=f.truncated?await (await fetch(f.raw_url,{cache:'no-store'})).text():f.content;
+  let R=null;try{R=txt?JSON.parse(txt):null}catch(e){}
+  const before=JSON.stringify(S),M=mergeS(S,R);Object.keys(M).forEach(k=>{S[k]=M[k]});persistRaw();
+  const out=JSON.stringify(Object.assign({},S,{exIP:null}));if(out!==txt)await gh('/gists/'+SYC.gid,{method:'PATCH',body:JSON.stringify({files:{[SYNC_FILE]:{content:out}}})});
+  SYC.last=Date.now();SYC.err='';SYC.dirty=0;sycSave();
+  const h=location.hash.slice(1)||'home';if(JSON.stringify(S)!==before&&['home','guide','cards','labs','badges','mistakes'].includes(h))route()}
+ catch(e){SYC.err=String(e&&e.message||e);sycSave()}finally{SYBUSY=false;updSyncUI()}}
+function syncSoon(){if(!SYC.tok)return;SYC.dirty=1;clearTimeout(SYT);SYT=setTimeout(syncNow,15000)}
+document.addEventListener('visibilitychange',()=>{if(!SYC.tok)return;if(document.visibilityState==='visible')syncNow();else if(SYC.dirty){clearTimeout(SYT);syncNow()}});
+setTimeout(syncNow,900);setInterval(()=>{if(SYC.tok&&document.visibilityState==='visible')syncNow()},5*60e3);
+const ago=t=>{if(!t)return 'never';const s=(Date.now()-t)/1e3;return s<60?'just now':s<3600?Math.round(s/60)+' min ago':s<86400?Math.round(s/3600)+' h ago':new Date(t).toLocaleDateString()};
+function updSyncUI(){const el=$('#systat');if(el)el.innerHTML=SYBUSY?'Syncing…':SYC.err?`<span class="wrn">${esc(SYC.err)}</span>`:'Last synced: '+ago(SYC.last)}
+function syncHTML(){return `<section class="panel"><div class="lbl acc">Sync across devices</div>${SYC.tok?`<p>Connected as <b>${esc(SYC.login||'GitHub')}</b>. Progress syncs automatically between your phone and PC.</p><p class="small" id="systat"></p><div class="row2"><button class="btn" id="synow">Sync now</button><button class="btn" id="sydis">Disconnect this device</button></div>`:`<p class="dim small">Keeps your progress the same on your phone and PC, automatically. One-time setup on each device:</p><ol class="small"><li><a class="acc" href="https://github.com/settings/tokens/new?scopes=gist&description=Study%20apps%20sync" target="_blank" rel="noopener">Create a GitHub token</a> with only the <b>gist</b> box checked. Pick an expiration (No expiration is easiest), then Generate and copy it.</li><li>Paste it below and tap Connect. Do the same in each app on each device.</li></ol><input type="password" id="stok" placeholder="ghp_…" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="row2"><button class="btn pri" id="sycon">Connect</button></div><p class="small" id="symsg"></p>`}</section>`}
+function bindSync(){updSyncUI();const c=$('#sycon');if(c)c.onclick=async()=>{const t=($('#stok').value||'').trim();if(!t){$('#symsg').textContent='Paste your token first.';return}SYC={tok:t};$('#symsg').textContent='Connecting…';try{const u=await gh('/user');SYC.login=u.login;sycSave();await syncNow();if(SYC.err)throw new Error(SYC.err);renderSet()}catch(e){SYC={};sycSave();$('#symsg').innerHTML=`<span class="wrn">${esc(e.message||e)}</span>`}};
+ const n=$('#synow');if(n)n.onclick=()=>syncNow();const d=$('#sydis');if(d)d.onclick=()=>{SYC={};sycSave();renderSet()}}
+
 /* ---------- settings ---------- */
 function renderSet(){
  $('#view').innerHTML=`<h1>Settings</h1>
- ${examSetHTML()}<section class="panel"><div class="lbl">Sound effects</div><div class="chips" id="snd"><button class="chip ${S.set.snd!==false?'on':''}" data-s="1">On</button><button class="chip ${S.set.snd===false?'on':''}" data-s="0">Off</button></div><div class="lbl">Daily Run length</div><div class="chips" id="sm">${[15,30,45,60].map(m=>`<button class="chip ${m===S.set.mins?'on':''}" data-m="${m}">${m} min</button>`).join('')}</div>
+ ${syncHTML()}${examSetHTML()}<section class="panel"><div class="lbl">Sound effects</div><div class="chips" id="snd"><button class="chip ${S.set.snd!==false?'on':''}" data-s="1">On</button><button class="chip ${S.set.snd===false?'on':''}" data-s="0">Off</button></div><div class="lbl">Daily Run length</div><div class="chips" id="sm">${[15,30,45,60].map(m=>`<button class="chip ${m===S.set.mins?'on':''}" data-m="${m}">${m} min</button>`).join('')}</div>
  <div class="lbl">New items per day</div><div class="chips" id="sc">${[8,12,15,20,30].map(m=>`<button class="chip ${m===S.set.cap?'on':''}" data-c="${m}">${m}</button>`).join('')}</div><p class="dim small">Lower = shorter future reviews. 15 is a good fit for 30–45 minutes a day.</p></section>
  <section class="panel"><div class="lbl cy">Backup progress</div><p class="dim small">Progress is saved in this browser only. Copy the backup code and keep it somewhere safe, or paste it on another device to move your progress.</p><textarea id="exp" rows="3" readonly>${esc(JSON.stringify(S))}</textarea><button class="btn" id="cp">Copy backup code</button><span id="cpm" class="dim small"></span>
  <div class="lbl">Restore</div><textarea id="imp" rows="3" placeholder="Paste a backup code here"></textarea><input type="file" id="impf" accept=".json,.txt,application/json"><button class="btn" id="ib">Restore from backup</button><p id="im" class="small"></p></section>
@@ -1043,7 +1083,7 @@ function renderSet(){
  $('#cp').onclick=()=>{const t=$('#exp');t.select();try{navigator.clipboard.writeText(t.value).then(()=>{$('#cpm').textContent=' Copied.'},()=>{$('#cpm').textContent=' Selected: press Ctrl/Cmd+C.'})}catch(e){$('#cpm').textContent=' Selected: press Ctrl/Cmd+C.'}};
  const doImp=txt=>{try{const d=JSON.parse(txt);if(!d||typeof d!=='object'||!d.items)throw 0;S=Object.assign(blank(),d);EX=S.exIP||null;save();$('#im').textContent='Restored.';renderHdr()}catch(e){$('#im').textContent='That backup code could not be read.'}};
  $('#ib').onclick=()=>{const f=$('#impf').files[0];if(f){const r=new FileReader();r.onload=()=>doImp(String(r.result));r.readAsText(f)}else doImp($('#imp').value)};
- bindExamSet();$('#rb').onclick=()=>{if($('#rs').value.trim()==='RESET'){S=blank();EX=null;SES=null;save();go('home')}};
+ bindExamSet();bindSync();$('#rb').onclick=()=>{if($('#rs').value.trim()==='RESET'){S=blank();EX=null;SES=null;save();go('home')}};
 }
 
 /* ---------- shell ---------- */
