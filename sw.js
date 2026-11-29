@@ -1,5 +1,5 @@
-const C='sec801-app-v1';
-const CORE=['./','index.html','manifest.json','apple-touch-icon.png','icon-192.png','icon-512.png'];
+const C='sec801-app-v2';
+const CORE=['./','index.html','manifest.json','sec801-icon-v2.png','sec801-icon-192-v2.png','sec801-icon-512-v2.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;
