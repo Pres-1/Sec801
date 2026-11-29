@@ -150,6 +150,25 @@ details.obj .ot{flex:1}details.obj>:not(summary){margin-left:2px}details.obj>.bt
  .mrow{grid-template-columns:minmax(0,1fr)}
  .runbar .clock{font-size:20px}
 }
+
+.banner{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;color:inherit;text-decoration:none;border-color:var(--acc)!important}
+.banner .cdw{display:flex;align-items:baseline;gap:8px}.banner .cd{font-size:clamp(36px,8vw,50px);font-weight:800;line-height:1;color:var(--acc)}
+.okt{color:var(--acc);font-weight:700}.wrn{color:#ffb347;font-weight:700}.acc{color:var(--acc)!important}
+.qlinks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.ql{display:flex;flex-direction:column;gap:2px;padding:12px;border-radius:14px;border:1.5px solid var(--ln);background:var(--p2);color:inherit;text-decoration:none;font:inherit;text-align:left;cursor:pointer;min-height:64px}
+.ql b{font-size:19px;color:var(--acc);overflow-wrap:anywhere}.ql span{font-size:12.5px;color:var(--dim)}
+.xcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-bottom:16px}.xcard{margin:0;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.bdg{display:flex;flex-direction:column;gap:4px;align-items:center;text-align:center;padding:14px 10px;border:1.5px solid var(--acc);border-radius:16px;background:var(--p2)}
+.bdg.off{opacity:.38;filter:grayscale(1);border-color:var(--ln)}
+.bi{width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;color:var(--bg);background:var(--acc);box-shadow:0 0 18px var(--acc)}
+.qrprompt{font-size:clamp(34px,9vw,56px);font-weight:800;margin:10px 0 18px;overflow-wrap:anywhere;line-height:1.1}.qrprompt.sm{font-size:clamp(20px,5vw,28px)}
+.qropts{display:grid;grid-template-columns:1fr 1fr;gap:10px}.qropts.one{grid-template-columns:1fr}.qropts .btn{min-width:0;overflow-wrap:anywhere}
+.qrscore{font-size:clamp(64px,16vw,96px);font-weight:800;line-height:1;color:var(--acc)}
+#toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translate(-50%,-160%);z-index:60;background:var(--p2);border:2px solid var(--acc);border-radius:16px;padding:12px 18px;font-weight:800;box-shadow:0 10px 30px rgba(0,0,0,.5);transition:transform .35s;max-width:92vw;text-align:center}
+#toast.show{transform:translate(-50%,0)}
+@media(max-width:420px){.ql{padding:10px}.ql b{font-size:16px}}
+:root{--acc:var(--cy)}
 </style>
 </head>
 <body>
@@ -579,7 +598,7 @@ const LV=[[0,'Recruit'],[600,'Operator'],[1800,'Specialist'],[4000,'Defender'],[
 let S,SES=null,EX=null,GD=1,CD=null,showGrid=false,confirmSub=false;
 const blank=()=>({v:1,items:{},obj:{},intro:{},elab:{},days:{},xp:0,streak:0,last:0,nt:{d:0,n:0},set:{mins:30,cap:15},exams:[],ans:0,exIP:null});
 function load(){let d=null;try{d=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}S=Object.assign(blank(),d&&typeof d==='object'?d:{});S.set=Object.assign({mins:30,cap:15},S.set||{});EX=S.exIP||null}
-function save(){S.exIP=EX&&!EX.done?EX:null;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function save(){checkAch();S.exIP=EX&&!EX.done?EX:null;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 function today(){const k=String(dayStart());if(!S.days[k])S.days[k]={ms:0,n:0};return S.days[k]}
 function act(){const t=dayStart();if(S.last!==t){S.streak=Math.round((t-S.last)/DAY)===1?S.streak+1:1;S.last=t}}
@@ -644,13 +663,14 @@ function startSession(mode,opt){
  if(mode==='drill'){SES.queue=shuffle([...QS,...PS].filter(x=>x.o===opt.o)).map(x=>x.id);if(!S.intro[opt.o]){S.intro[opt.o]=now;SES.pending.push({t:'brief',o:opt.o})}}
  if(mode==='cards')SES.queue=dueIds().filter(id=>id[0]==='f');
  if(mode==='lab')SES.queue=[opt.id];
+ if(mode==='miss')SES.queue=shuffle(Object.keys(S.miss||{}).filter(id=>ALL[id]&&ALL[id].kind!=='f'&&!S.miss[id].fx));
  today();go('run');advance();
 }
 function tick(){if(!SES)return;const now=Date.now();today().ms+=Math.min(now-SES.last,5*6e4);SES.last=now}
 const card=id=>({t:ALL[id].kind,id});
 function relearnNext(){const i=SES.relearn.findIndex(r=>SES.st.n>=r.at);return i<0?null:card(SES.relearn.splice(i,1)[0].id)}
 function nextNew(ignoreCap){
- if(!ignoreCap&&newCount()>=S.set.cap)return null;
+ if(!ignoreCap&&newCount()>=capNow())return null;
  const pool=[...QS,...FS,...PS].filter(x=>S.intro[x.o]&&!S.items[x.id]&&!SES.seen.has(x.id));
  if(pool.length){const o=pool.map(x=>x.o).sort((a,b)=>PLAN.indexOf(a)-PLAN.indexOf(b))[0];const g=shuffle(pool.filter(x=>x.o===o));g.sort((a,b)=>(a.kind==='p')-(b.kind==='p'));return card(g[0].id)}
  const o=PLAN.find(id=>!S.intro[id]);if(!o)return null;S.intro[o]=Date.now();save();return{t:'brief',o};
@@ -670,7 +690,8 @@ function pick(){
  if(SES.pending.length)return SES.pending.shift();
  if(m==='over'&&now>=SES.brk){SES.brk=now+27*6e4;return{t:'break'}}
  const rl=relearnNext();if(rl)return rl;
- if(m==='drill'||m==='cards'||m==='lab'){const id=SES.queue.shift();return id?card(id):null}
+ if(m==='gym')return{t:'g',g:GEN()};
+ if(m==='drill'||m==='cards'||m==='lab'||m==='miss'){const id=SES.queue.shift();return id?card(id):null}
  if(m==='over'){
   SES.cnt++;
   if(SES.cnt%6===0){const ps=PS.filter(p=>S.intro[p.o]&&!SES.seen.has(p.id)).sort((a,b)=>((S.items[a.id]||{}).seen||0)-((S.items[b.id]||{}).seen||0));if(ps.length)return card(ps[0].id)}
@@ -683,7 +704,7 @@ function pick(){
 }
 function advance(){if(!SES)return;tick();save();const c=pick();if(!c)return finish();SES.cur=c;if(c.id)SES.seen.add(c.id);renderRun()}
 function finish(){if(!SES)return;tick();SES.finished=true;SFX.play('done');SES.endAt=Date.now();save();if(location.hash!=='#run')go('run');else renderRun()}
-function onAnswer(id,ok,q,xp){
+function onAnswer(id,ok,q,xp){if(ALL[id]&&ALL[id].kind!=='f'){S.miss=S.miss||{};if(!ok||q<3){const mm=S.miss[id]||(S.miss[id]={n:0});mm.n++;mm.t=Date.now();mm.fx=0}else if(S.miss[id])S.miss[id].fx=1}
  const it=ALL[id],c=SES.cur;
  if(c&&c.mix){if(q<3)grade(id,1)}else grade(id,q);
  if(q<3&&SES.mode!=='lab')SES.relearn.push({id,at:SES.st.n+4});
@@ -759,7 +780,7 @@ function doneHTML(){
 function renderRun(){
  const v=$('#view');if(!SES){go('home');return}
  if(SES.finished){v.innerHTML=doneHTML();$('#dh').onclick=()=>{SES=null;go('home')};$('#do').onclick=()=>startSession('over');return}
- const c=SES.cur,lab={daily:'Daily Run',over:'Overclock',drill:'Drill '+(SES.o||''),cards:'Card review',lab:'Lab'}[SES.mode];
+ const c=SES.cur,lab={daily:'Daily Run',over:'Overclock',drill:'Drill '+(SES.o||''),cards:'Card review',lab:'Lab',miss:'Mistake drill',gym:GYMN}[SES.mode];
  const ph=SES.mode==='daily'?{review:'Phase 1 · Reviews',new:'Phase 2 · New material',mix:'Phase 3 · Mixed quiz'}[SES.phase]:'';
  v.innerHTML=`<div class="runbar"><div><div class="mono cy">${esc(lab)}</div><div class="dim small">${ph?ph+' · ':''}${SES.st.n} answered</div></div><div class="clock mono" id="clock"></div><button class="btn sm" id="endS">End</button></div><section class="panel stage" id="stage"></section>`;
  $('#endS').onclick=finish;const st=$('#stage');
@@ -767,6 +788,7 @@ function renderRun(){
  else if(c.t==='q')renderQ(st,ALL[c.id],(ok,q,xp)=>onAnswer(c.id,ok,q,xp));
  else if(c.t==='f')renderF(st,ALL[c.id],(ok,q,xp)=>onAnswer(c.id,ok,q,xp));
  else if(c.t==='p')renderP(st,ALL[c.id],(ok,q,xp)=>onAnswer(c.id,ok,q,xp));
+ else if(c.t==='g')renderQ(st,c.g,(ok,q,xp)=>onGen(c.g.o,ok,q,xp));
  else if(c.t==='elab')renderElab(st,c.o);
  else renderBreak(st);
  updClock();
@@ -780,9 +802,9 @@ function updClock(){
 /* ---------- HUD (home) ---------- */
 function ring(f){const r=42,c=2*Math.PI*r;return `<svg viewBox="0 0 100 100" class="ring" aria-hidden="true"><circle cx="50" cy="50" r="${r}" class="rb"/><circle cx="50" cy="50" r="${r}" class="rf" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-Math.min(1,f))}" transform="rotate(-90 50 50)"/></svg>`}
 function renderHome(){
- const t=today(),goal=S.set.mins*6e4,f=t.ms/goal,due=dueIds().length,nl=Math.max(0,S.set.cap-newCount()),rd=readiness(),lv=level(),wk=weakList().filter(o=>o.tier==='C')[0]||OBJM[PLAN.find(id=>!S.intro[id])||'1.1'],ex=S.exams[S.exams.length-1];
+ const t=today(),goal=S.set.mins*6e4,f=t.ms/goal,due=dueIds().length,nl=Math.max(0,capNow()-newCount()),rd=readiness(),lv=level(),wk=weakList().filter(o=>o.tier==='C')[0]||OBJM[PLAN.find(id=>!S.intro[id])||'1.1'],ex=S.exams[S.exams.length-1];
  $('#view').innerHTML=`
- <section class="hero">
+ ${homeExtras()}<section class="hero">
   <div class="panel glow launch">
    <div class="ringwrap">${ring(f)}<div class="ringt"><b class="mono">${Math.round(t.ms/6e4)}</b><span>/ ${S.set.mins} min today</span></div></div>
    <div class="lgo">
@@ -794,7 +816,7 @@ function renderHome(){
   </div>
   <div class="kpis">
    <div class="panel kpi"><span class="lbl">Due now</span><b class="mono">${due}</b><span class="dim small">${due?'reviews waiting':'all clear'}</span></div>
-   <div class="panel kpi"><span class="lbl">New left today</span><b class="mono">${nl}</b><span class="dim small">cap ${S.set.cap}/day keeps reviews short</span></div>
+   <div class="panel kpi"><span class="lbl">New left today</span><b class="mono">${nl}</b><span class="dim small">cap ${capNow()}/day keeps reviews short</span></div>
    <div class="panel kpi"><span class="lbl">Streak</span><b class="mono">${liveStreak()}<small>d</small></b><span class="dim small">${t.n?'logged today':'study today to extend'}</span></div>
    <div class="panel kpi"><span class="lbl">Readiness</span><b class="mono ${rd&&rd>=750?'okc':''}">${rd?rd:'—'}</b><span class="dim small">${rd?(rd>=750?'on track to pass':'target 750'):'unlocks after 60 answers ('+S.ans+'/60)'}</span></div>
   </div>
@@ -855,7 +877,7 @@ function renderCards(){
 
 /* ---------- labs ---------- */
 function renderLabs(){
- $('#view').innerHTML=`<h1>Labs</h1><p class="dim">Performance-based question simulations. Expect a few of these at the start of the real exam; if one stalls you, flag it and come back.</p>
+ $('#view').innerHTML=`<h1>Labs</h1>${labsExtras()}<p class="dim">Performance-based question simulations. Expect a few of these at the start of the real exam; if one stalls you, flag it and come back.</p>
  <div class="labs">${PS.map(p=>{const it=S.items[p.id];return `<section class="panel lab"><div class="tagrow"><span class="tier t-${OBJM[p.o].tier}">${TN[OBJM[p.o].tier]}</span><span class="mono dim small">${p.o}</span></div><h3>${esc(p.t)}</h3><p class="dim small">${p.k==='order'?'Ordering':'Matching'} · ${it?'last seen '+new Date(it.seen).toLocaleDateString():'not attempted'}</p><button class="btn sm" data-lab="${p.id}">Run lab ▸</button></section>`}).join('')}</div>`;
  $$('[data-lab]').forEach(b=>b.onclick=()=>startSession('lab',{id:b.dataset.lab}));
 }
@@ -871,7 +893,7 @@ function buildExam(){
 }
 function gradeExam(){
  let pts=0,max=0;const dom={};
- EX.items.forEach(e=>{const it=ALL[e.id],w=it.kind==='p'?2:1;const f=it.kind==='q'?(e.ans===0?1:0):(e.touched?pbqScore(it,e.ans):0);e.f=f;pts+=w*f;max+=w;const d=dom[it.d]||(dom[it.d]={p:0,m:0});d.p+=w*f;d.m+=w;rec(it.o,f===1);if(f<1)grade(e.id,1,true);else if(!S.items[e.id])grade(e.id,4,true)});
+ EX.items.forEach(e=>{const it=ALL[e.id],w=it.kind==='p'?2:1;const f=it.kind==='q'?(e.ans===0?1:0):(e.touched?pbqScore(it,e.ans):0);e.f=f;pts+=w*f;max+=w;const d=dom[it.d]||(dom[it.d]={p:0,m:0});d.p+=w*f;d.m+=w;rec(it.o,f===1);if(f<1){grade(e.id,1,true);S.miss=S.miss||{};const mm=S.miss[e.id]||(S.miss[e.id]={n:0});mm.n++;mm.t=Date.now();mm.fx=0}else if(!S.items[e.id])grade(e.id,4,true)});
  const pct=pts/max,sc=Math.round(100+800*pct);
  EX.done=true;SFX.play('done');EX.res={pct,sc,dom};S.exams.push({t:Date.now(),pct,sc});S.xp+=100;save();
 }
@@ -906,10 +928,111 @@ function renderExam(){
  updClock();
 }
 
+
+const GYMN='Quant Lab',GYMT='Risk and recovery math',GYMD='Endless SLE/ALE, control-value, backup-restore and SLA downtime problems with new numbers every time.';
+const money=v=>(v<0?'−$':'$')+Math.round(Math.abs(v)).toLocaleString('en-US');
+function dur(min){return min<120?sig(min)+' minutes':min<72*60?sig(min/60)+' hours':sig(min/1440)+' days'}
+const GENS=[
+()=>{const AV=PK([12000,25000,40000,75000,120000,250000,500000]),EF=PK([10,20,25,40,50,60,75,100]),ARO=PK([0.1,0.2,0.25,0.5,2,3,4]),SLE=AV*EF/100,ALE=SLE*ARO,askA=Math.random()<.7;
+ const q=`An asset is worth ${money(AV)}. One incident would destroy ${EF}% of its value. The annualized rate of occurrence (ARO) is ${ARO}. What is the ${askA?'ALE':'SLE'}?`,w=`SLE = AV × EF = ${money(AV)} × ${EF/100} = ${money(SLE)}. ALE = SLE × ARO = ${money(SLE)} × ${ARO} = ${money(ALE)}.`;
+ return askA?mkS('5.2',q,[money(ALE),money(SLE),money(AV*ARO),money(SLE/ARO)],[w,'That is the SLE. Multiply it by the ARO to get the ALE.','You skipped the exposure factor: SLE = AV × EF first.','You divided by the ARO instead of multiplying.'])
+  :mkS('5.2',q,[money(SLE),money(ALE),money(AV),money(AV*EF)],[w,'That is the ALE (SLE × ARO). The question asks for a single loss.','That is the full asset value; only '+EF+'% is lost.','EF is a percentage: use '+EF/100+', not '+EF+'.'])},
+()=>{const A1=PK([20000,40000,60000,90000,120000]),pct=PK([50,60,75,80,90]),A2=A1*(1-pct/100),C=PK([5000,10000,15000,25000,40000,60000]),val=A1-A2-C;
+ return mkS('5.2',`A risk has an ALE of ${money(A1)}. A control costing ${money(C)} per year would cut that ALE by ${pct}%. What is the control's net annual value?`,[money(val),money(A1-A2),money(A2-C),money(A1-C)],[`New ALE = ${money(A1)} × ${(100-pct)/100} = ${money(A2)}. Value = ALE before − ALE after − cost = ${money(A1)} − ${money(A2)} − ${money(C)} = ${money(val)}. ${val>0?'It is worth buying.':'It costs more than it saves.'}`,'That is the reduction in ALE, but you forgot to subtract the control cost.','That subtracts the cost from the remaining ALE, not from the savings.','That ignores the risk that remains after the control.'])},
+()=>{const type=PK(['incremental','differential']),days=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],d=1+(Math.random()*5|0),ans=type==='incremental'?1+d:2;
+ const cand=[...new Set([2,1+d,1,d+2,d,3,4,5])].filter(v=>v!==ans&&v>0).slice(0,3),vals=[ans,...cand];
+ const why=v=>v===2?'That is the differential rule: full + only the latest differential.':v===1+d?'That is the incremental rule: full + every incremental since.':v===1?'The latest backup alone is not enough; you also need the full.':'Recount: start from Sunday’s full backup.';
+ return mkS('3.4',`A full backup runs Sunday night. ${type==='incremental'?'Incremental':'Differential'} backups run Monday–Saturday nights. The server fails ${days[d]} afternoon. How many backup sets must be restored?`,vals.map(v=>v+' set'+(v===1?'':'s')),[type==='incremental'?`Incremental restores need the full + every incremental since: Sunday + Monday through ${days[d-1]} = ${ans} sets.`:`Differential restores need the full + the latest differential (${days[d-1]}) = 2 sets.`,...cand.map(why)])},
+()=>{const p=PK([99,99.5,99.9,99.95,99.99]),per=PK(['month','year']),mins=per==='month'?30*1440:365*1440,o=per==='month'?365*1440:30*1440,down=(100-p)/100*mins;
+ return mkS('5.3',`An SLA guarantees ${p}% uptime. What is the maximum allowed downtime per ${per} (${per==='month'?'30':'365'} days)?`,[dur(down),dur((100-p)/100*o),dur((100-p)*mins),dur(p/100*mins/1000)],[`Downtime = (100 − ${p})% × ${per==='month'?'43,200':'525,600'} minutes = ${dur(down)}.`,'That uses the wrong time period.','You forgot to divide the percentage by 100.','That isn’t based on the downtime percentage.'])}
+];
+const DECKS=[
+{id:'ports',name:'Port Speedrun',ask:'Which protocol uses this port?',revAsk:'Which port does this use?',items:[['20/21','FTP'],['22','SSH / SFTP / SCP'],['23','Telnet'],['25','SMTP'],['53','DNS'],['67/68','DHCP'],['69','TFTP'],['80','HTTP'],['88','Kerberos'],['110','POP3'],['123','NTP'],['143','IMAP'],['161/162','SNMP'],['389','LDAP'],['443','HTTPS'],['445','SMB'],['514','Syslog'],['587','SMTP submission'],['636','LDAPS'],['993','IMAPS'],['995','POP3S'],['1433','MS SQL'],['1812/1813','RADIUS'],['3306','MySQL'],['3389','RDP'],['49','TACACS+']]},
+{id:'acr',name:'Acronym Speedrun',long:1,ask:'What does it stand for?',revAsk:'Which acronym is this?',items:[['SIEM','Security Information and Event Management'],['SOAR','Security Orchestration, Automation and Response'],['EDR','Endpoint Detection and Response'],['XDR','Extended Detection and Response'],['DLP','Data Loss Prevention'],['NAC','Network Access Control'],['WAF','Web Application Firewall'],['IPS','Intrusion Prevention System'],['PKI','Public Key Infrastructure'],['CRL','Certificate Revocation List'],['OCSP','Online Certificate Status Protocol'],['CSR','Certificate Signing Request'],['HSM','Hardware Security Module'],['TPM','Trusted Platform Module'],['SAML','Security Assertion Markup Language'],['RBAC','Role-Based Access Control'],['ABAC','Attribute-Based Access Control'],['RTO','Recovery Time Objective'],['RPO','Recovery Point Objective'],['MTTR','Mean Time To Repair'],['MTBF','Mean Time Between Failures'],['ALE','Annualized Loss Expectancy'],['SLE','Single Loss Expectancy'],['ARO','Annualized Rate of Occurrence'],['CVSS','Common Vulnerability Scoring System'],['CVE','Common Vulnerabilities and Exposures'],['SASE','Secure Access Service Edge'],['SSE','Security Service Edge'],['SDN','Software-Defined Networking'],['IaC','Infrastructure as Code'],['BEC','Business Email Compromise'],['APT','Advanced Persistent Threat'],['XSS','Cross-Site Scripting'],['CSRF','Cross-Site Request Forgery'],['SSRF','Server-Side Request Forgery'],['SPF','Sender Policy Framework'],['DKIM','DomainKeys Identified Mail'],['DMARC','Domain-based Message Authentication, Reporting and Conformance'],['PAM','Privileged Access Management'],['MDM','Mobile Device Management']]}
+];
+const APPACH=[
+['pass','Certified (Practice)','Score 750+ on a mock exam',()=>S.exams.some(e=>e.sc>=750),'750'],
+['ports','Port Authority','Score 20+ in Port Speedrun',()=>((S.qbest||{}).ports||0)>=20,'443'],
+['acr','Alphabet Soup','Score 15+ in Acronym Speedrun',()=>((S.qbest||{}).acr||0)>=15,'ABC'],
+['pbq','PBQ Pro','Solve every lab',()=>PS.every(p=>S.items[p.id]&&S.items[p.id].r>0),'⚙']];
+
+/* ===================== EXTRAS: countdown, gym, mistakes, speedruns, badges ===================== */
+const PK=a=>a[Math.random()*a.length|0];
+const RN=(a,b,st)=>+(Math.round((a+Math.random()*(b-a))/st)*st).toFixed(6);
+const SUPD={'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'};
+function sig(x,n){n=n||3;if(!isFinite(x))return '?';if(x===0)return '0';const e=Math.floor(Math.log10(Math.abs(x)));if(e<-2||e>4){let m=(x/Math.pow(10,e)).toPrecision(n);return m+' × 10'+String(e).split('').map(c=>SUPD[c]).join('')}if(e>=n-1){const p=Math.pow(10,e-n+1);return String(Math.round(x/p)*p)}return x.toPrecision(n)}
+function mk(o,q,vals,unit,xs){const c=vals.map(v=>sig(v)+(unit?' '+unit:''));if(new Set(c).size<c.length||c.some(s=>s.indexOf('?')===0))return null;return{o,q,c,x:xs}}
+function mkS(o,q,strs,xs){if(new Set(strs).size<strs.length)return null;return{o,q,c:strs,x:xs}}
+function GEN(){for(let i=0;i<25;i++){const g=PK(GENS)();if(g)return g}return GENS[0]()||{o:OBJ[0].id,q:'Try again',c:['OK','-','--','---'],x:['','','','']}}
+function onGen(o,ok,q,xp){SES.combo=ok&&q>=3?(SES.combo||0)+1:0;rec(o,ok&&q>=3);SES.st.n++;if(ok){SES.st.ok++;S.gymOk=(S.gymOk||0)+1}addXP(xp);save()}
+
+/* --- exam countdown --- */
+function examPlan(){const d=S.set.exam;if(!d||!/^\d{4}-\d{2}-\d{2}$/.test(d))return null;const ex=new Date(d+'T00:00:00').getTime();if(!isFinite(ex))return null;const buf=S.set.buf==null?14:S.set.buf,end=ex-buf*DAY,now=dayStart();
+ const daysToExam=Math.round((ex-now)/DAY),daysStudy=Math.max(1,Math.round((end-now)/DAY)),rem=[...QS,...FS,...PS].filter(x=>!x.lab&&!S.items[x.id]).length,need=Math.ceil(rem/daysStudy*7/6);
+ return{ex,end,buf,daysToExam,daysStudy,rem,need,phase:now>=end?'review':'learn'}}
+function capNow(){const p=examPlan();return p&&p.phase==='learn'&&p.need>S.set.cap?Math.min(40,p.need):S.set.cap}
+const fmtD=t=>new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+function homeExtras(){
+ const p=examPlan();let b;
+ if(!p)b=`<a class="panel banner" href="#set"><div><div class="lbl acc">Exam countdown</div><b>Set your exam date</b><div class="dim small">New material gets paced so you finish with review time to spare.</div></div><span class="btn sm">Set date</span></a>`;
+ else if(p.daysToExam<0)b=`<a class="panel banner" href="#set"><div><div class="lbl acc">Exam countdown</div><b>Your exam date has passed</b><div class="dim small">Set the next one in Settings.</div></div><span class="btn sm">Update</span></a>`;
+ else if(p.phase==='review')b=`<section class="panel banner"><div class="cdw"><span class="cd">${p.daysToExam}</span><b>day${p.daysToExam===1?'':'s'} to exam</b></div><div><div class="lbl acc">Final review phase</div><div class="small">Each day: Daily Run, then a mock exam or a mistake drill.</div></div><div class="row2" style="margin:0"><a class="btn sm" href="#exam">Exam sim</a><a class="btn sm" href="#mistakes">Mistakes</a></div></section>`;
+ else{const ok=p.rem===0||p.need<=S.set.cap;b=`<section class="panel banner"><div class="cdw"><span class="cd">${p.daysToExam}</span><b>day${p.daysToExam===1?'':'s'} to exam</b></div><div><div class="lbl acc">Countdown plan</div><div class="small">New material done by <b>${fmtD(p.end)}</b>, then ${p.buf} days of review.</div><div class="small ${ok?'okt':'wrn'}">${p.rem===0?'All material unlocked. Start reviewing early.':ok?'On track: '+S.set.cap+' new per day is enough.':'Behind pace: raised to '+capNow()+' new per day.'}</div></div></section>`}
+ const mo=Object.keys(S.miss||{}).filter(id=>ALL[id]&&!S.miss[id].fx).length,got=ACHS.filter(a=>S.ach&&S.ach[a[0]]).length;
+ return b+`<div class="qlinks"><a class="ql" href="#mistakes"><b>${mo}</b><span>Mistakes to fix</span></a><a class="ql" href="#badges"><b>${got}/${ACHS.length}</b><span>Badges</span></a><button class="ql" data-gym="1"><b>${GYMN}</b><span>Unlimited practice</span></button></div>`}
+function examSetHTML(){const b=S.set.buf==null?14:S.set.buf;return `<section class="panel"><div class="lbl">Exam date</div><input type="date" id="exd" value="${esc(S.set.exam||'')}"><div class="lbl" style="margin-top:12px">Review time before the exam</div><div class="chips" id="exb">${[7,14,21].map(d=>`<button class="chip ${d===b?'on':''}" data-b="${d}">${d/7} week${d>7?'s':''}</button>`).join('')}</div><p class="dim small">New material is paced to finish ${b} days before your exam. If you fall behind, the daily new-card limit rises automatically (up to 40).</p>${S.set.exam?'<button class="btn sm" id="exclr">Clear exam date</button>':''}</section>`}
+function bindExamSet(){const d=$('#exd');if(d)d.onchange=()=>{S.set.exam=d.value||'';save();renderSet()};$$('#exb .chip').forEach(b=>b.onclick=()=>{S.set.buf=+b.dataset.b;save();renderSet()});const c=$('#exclr');if(c)c.onclick=()=>{S.set.exam='';save();renderSet()}}
+
+/* --- labs extras --- */
+function labsExtras(){const mo=Object.keys(S.miss||{}).filter(id=>ALL[id]&&!S.miss[id].fx).length;
+ return `<div class="xcards"><section class="panel xcard"><div class="lbl acc">${GYMN}</div><h2>${GYMT}</h2><p class="dim small">${GYMD}</p><button class="btn pri" data-gym="1">Start</button></section>${DECKS.map(d=>`<section class="panel xcard"><div class="lbl acc">60-second speedrun</div><h2>${esc(d.name)}</h2><p class="dim small">Personal best: ${(S.qbest||{})[d.id]||0}</p><button class="btn pri" data-qr="${d.id}">Play</button></section>`).join('')}<a class="panel xcard" href="#mistakes" style="color:inherit;text-decoration:none"><div class="lbl acc">Mistake notebook</div><h2>${mo} to fix</h2><p class="dim small">Everything you've missed or guessed, with explanations.</p></a></div>`}
+
+/* --- mistakes --- */
+function renderMistakes(){const M=S.miss||{},ids=Object.keys(M).filter(id=>ALL[id]&&ALL[id].kind!=='f'),open=ids.filter(id=>!M[id].fx).sort((a,b)=>M[b].n-M[a].n||M[b].t-M[a].t),fixed=ids.filter(id=>M[id].fx);
+ const row=id=>{const it=ALL[id],m=M[id];return `<details class="obj"><summary><span class="ot">${esc(it.kind==='q'?it.q:'Lab: '+it.t)}</span><span class="dim small">${m.n}×</span></summary>${it.kind==='q'?`<p><b>Answer:</b> ${esc(it.c[0])}</p><p>${esc(it.x[0])}</p>`:`<p>${esc(it.x)}</p>`}</details>`};
+ $('#view').innerHTML=`<h1>Mistake notebook</h1><p class="dim">Every question you've missed or only guessed right. Answer it correctly (without guessing) and it moves to Fixed.</p><section class="panel"><div class="lbl">To fix (${open.length})</div><button class="btn pri" id="mdr" ${open.length?'':'disabled'}>Drill my mistakes</button>${open.length?open.map(row).join(''):'<p class="dim">Nothing to fix right now.</p>'}</section>${fixed.length?`<section class="panel"><details class="cram"><summary>Fixed (${fixed.length})</summary>${fixed.map(row).join('')}</details></section>`:''}`;
+ $('#mdr').onclick=()=>startSession('miss')}
+
+/* --- speedruns --- */
+let QR=null;
+function startQR(id){const d=DECKS.find(x=>x.id===id);if(!d)return;QR={d,end:Date.now()+60e3,score:0,combo:0,n:0,done:false};nextQR();go('quick')}
+function nextQR(){const it=shuffle(QR.d.items),a=it[0],rev=Math.random()<.5,key=o=>rev?o[0]:o[1],opts=[a];for(const x of it.slice(1)){if(opts.length>=4)break;if(!opts.some(o=>key(o)===key(x)))opts.push(x)}QR.q={a,rev,opts:shuffle(opts)}}
+function endQR(){if(!QR||QR.done)return;QR.done=true;S.qbest=S.qbest||{};QR.nb=QR.score>(S.qbest[QR.d.id]||0);if(QR.nb)S.qbest[QR.d.id]=QR.score;addXP(QR.score);act();save();SFX.play('done');if(location.hash==='#quick')renderQuick()}
+function renderQuick(){const v=$('#view');if(!QR){go('labs');return}
+ if(QR.done){v.innerHTML=`<section class="panel center"><div class="lbl acc">Time!</div><div class="qrscore">${QR.score}</div><h2>${QR.nb?'New personal best!':'Best: '+(S.qbest[QR.d.id]||0)}</h2><p class="dim">${QR.n} answered · +${QR.score} XP</p><div class="row2"><button class="btn pri" data-qr="${QR.d.id}">Play again</button><button class="btn" id="qrb">Back to labs</button></div></section>`;$('#qrb').onclick=()=>{QR=null;go('labs')};return}
+ const q=QR.q,pr=q.rev?q.a[1]:q.a[0];
+ v.innerHTML=`<div class="runbar"><div style="flex:1"><div class="lbl acc" style="margin:0">${esc(QR.d.name)}</div><div class="dim small">Score ${QR.score}${QR.combo>=2?' · Combo ×'+QR.combo:''}</div></div><div class="clock" id="qrclock"></div></div><section class="panel stage center" id="stage"><div class="lbl">${esc(q.rev?QR.d.revAsk:QR.d.ask)}</div><div class="qrprompt ${QR.d.long&&q.rev?'sm':''}">${esc(pr)}</div><div class="qropts ${QR.d.long&&!q.rev?'one':''}">${q.opts.map((o,i)=>`<button class="btn big" data-qi="${i}">${esc(q.rev?o[0]:o[1])}</button>`).join('')}</div></section>`;
+ $$('[data-qi]').forEach(b=>b.onclick=()=>{if(QR.done)return;QR.n++;const ok=q.opts[+b.dataset.qi]===q.a;if(ok){QR.combo++;QR.score+=1+(QR.combo>=5?1:0)}else QR.combo=0;nextQR();renderQuick();fx(ok?'ok':'bad')});updQR()}
+function updQR(){const c=$('#qrclock');if(c&&QR&&!QR.done){const r=QR.end-Date.now();c.textContent=Math.ceil(Math.max(0,r)/1000)+'s';if(r<=0)endQR()}}
+setInterval(updQR,300);
+
+/* --- badges --- */
+const ACHS=[
+['first','First Contact','Answer your first question',()=>S.ans>=1,'1'],
+['c100','Century','Answer 100 questions',()=>S.ans>=100,'100'],
+['c500','Grinder','Answer 500 questions',()=>S.ans>=500,'500'],
+['s3','On a Roll','3-day streak',()=>S.streak>=3,'3d'],
+['s7','Week Warrior','7-day streak',()=>S.streak>=7,'7d'],
+['s14','Two-Week Titan','14-day streak',()=>S.streak>=14,'14d'],
+['s30','Iron Habit','30-day streak',()=>S.streak>=30,'30d'],
+['half','Halfway There','Unlock half of all topics',()=>introCount()>=Math.ceil(OBJ.length/2),'½'],
+['all','Full Coverage','Unlock every topic',()=>introCount()>=OBJ.length,'∞'],
+['ex1','Test Pilot','Finish an exam sim',()=>S.exams.length>=1,'✎'],
+['fix10','Redemption','Fix 10 mistakes',()=>Object.values(S.miss||{}).filter(m=>m.fx).length>=10,'↺'],
+['gym25','Number Cruncher','Get 25 right in '+GYMN,()=>(S.gymOk||0)>=25,'Σ'],
+['lv5','Top Rank','Reach the highest rank',()=>level().i>=5,'★'],
+...APPACH];
+function checkAch(){if(!S)return;S.ach=S.ach||{};const nw=[];for(const a of ACHS){if(!S.ach[a[0]]){let ok=false;try{ok=a[3]()}catch(e){}if(ok){S.ach[a[0]]=Date.now();nw.push(a[1])}}}if(nw.length)toast(nw.length===1?'Badge unlocked: '+nw[0]:nw.length+' badges unlocked!')}
+function toast(msg){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}t.textContent=msg;t.classList.add('show');setTimeout(()=>{if(typeof SFX!=='undefined')SFX.play('level')},60);clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2800)}
+function renderBadges(){const got=ACHS.filter(a=>S.ach&&S.ach[a[0]]).length;$('#view').innerHTML=`<h1>Badges</h1><p class="dim">${got} of ${ACHS.length} unlocked.</p><div class="badges">${ACHS.map(a=>{const t=S.ach&&S.ach[a[0]];return `<div class="bdg ${t?'':'off'}"><div class="bi">${esc(a[4])}</div><b>${esc(a[1])}</b><span class="dim small">${esc(a[2])}</span>${t?`<span class="small acc">${fmtD(t)}</span>`:''}</div>`}).join('')}</div>`}
+
+document.addEventListener('click',e=>{const g=e.target.closest('[data-gym]');if(g){e.preventDefault();startSession('gym');return}const q=e.target.closest('[data-qr]');if(q){e.preventDefault();startQR(q.dataset.qr)}});
+SMAP.unshift(['[data-gym],[data-qr]','start'],['[data-qi]',null]);
+
 /* ---------- settings ---------- */
 function renderSet(){
  $('#view').innerHTML=`<h1>Settings</h1>
- <section class="panel"><div class="lbl">Sound effects</div><div class="chips" id="snd"><button class="chip ${S.set.snd!==false?'on':''}" data-s="1">On</button><button class="chip ${S.set.snd===false?'on':''}" data-s="0">Off</button></div><div class="lbl">Daily Run length</div><div class="chips" id="sm">${[15,30,45,60].map(m=>`<button class="chip ${m===S.set.mins?'on':''}" data-m="${m}">${m} min</button>`).join('')}</div>
+ ${examSetHTML()}<section class="panel"><div class="lbl">Sound effects</div><div class="chips" id="snd"><button class="chip ${S.set.snd!==false?'on':''}" data-s="1">On</button><button class="chip ${S.set.snd===false?'on':''}" data-s="0">Off</button></div><div class="lbl">Daily Run length</div><div class="chips" id="sm">${[15,30,45,60].map(m=>`<button class="chip ${m===S.set.mins?'on':''}" data-m="${m}">${m} min</button>`).join('')}</div>
  <div class="lbl">New items per day</div><div class="chips" id="sc">${[8,12,15,20,30].map(m=>`<button class="chip ${m===S.set.cap?'on':''}" data-c="${m}">${m}</button>`).join('')}</div><p class="dim small">Lower = shorter future reviews. 15 is a good fit for 30–45 minutes a day.</p></section>
  <section class="panel"><div class="lbl cy">Backup progress</div><p class="dim small">Progress is saved in this browser only. Copy the backup code and keep it somewhere safe, or paste it on another device to move your progress.</p><textarea id="exp" rows="3" readonly>${esc(JSON.stringify(S))}</textarea><button class="btn" id="cp">Copy backup code</button><span id="cpm" class="dim small"></span>
  <div class="lbl">Restore</div><textarea id="imp" rows="3" placeholder="Paste a backup code here"></textarea><input type="file" id="impf" accept=".json,.txt,application/json"><button class="btn" id="ib">Restore from backup</button><p id="im" class="small"></p></section>
@@ -920,12 +1043,12 @@ function renderSet(){
  $('#cp').onclick=()=>{const t=$('#exp');t.select();try{navigator.clipboard.writeText(t.value).then(()=>{$('#cpm').textContent=' Copied.'},()=>{$('#cpm').textContent=' Selected: press Ctrl/Cmd+C.'})}catch(e){$('#cpm').textContent=' Selected: press Ctrl/Cmd+C.'}};
  const doImp=txt=>{try{const d=JSON.parse(txt);if(!d||typeof d!=='object'||!d.items)throw 0;S=Object.assign(blank(),d);EX=S.exIP||null;save();$('#im').textContent='Restored.';renderHdr()}catch(e){$('#im').textContent='That backup code could not be read.'}};
  $('#ib').onclick=()=>{const f=$('#impf').files[0];if(f){const r=new FileReader();r.onload=()=>doImp(String(r.result));r.readAsText(f)}else doImp($('#imp').value)};
- $('#rb').onclick=()=>{if($('#rs').value.trim()==='RESET'){S=blank();EX=null;SES=null;save();go('home')}};
+ bindExamSet();$('#rb').onclick=()=>{if($('#rs').value.trim()==='RESET'){S=blank();EX=null;SES=null;save();go('home')}};
 }
 
 /* ---------- shell ---------- */
 function renderHdr(){const lv=level();$('#lvl').textContent='L'+lv.i+' '+lv.n;$('#xp').textContent=S.xp+' XP'}
-const VIEWS={home:renderHome,guide:renderGuide,cards:renderCards,labs:renderLabs,exam:renderExam,set:renderSet,run:renderRun};
+const VIEWS={mistakes:renderMistakes,badges:renderBadges,quick:renderQuick,home:renderHome,guide:renderGuide,cards:renderCards,labs:renderLabs,exam:renderExam,set:renderSet,run:renderRun};
 function go(h){if(location.hash.slice(1)!==h)location.hash=h;else route()}
 function route(){let h=location.hash.slice(1)||'home';if(!VIEWS[h])h='home';if(h==='run'&&!SES)h='home';$$('nav.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.v===h||(h==='run'&&a.dataset.v==='home')));VIEWS[h]();renderHdr()}
 load();
