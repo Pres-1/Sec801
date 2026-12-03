@@ -37,7 +37,7 @@ header.top{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:
 .brand{font:800 17px var(--mono);color:var(--cy);text-shadow:0 0 14px rgba(25,227,255,.55);text-decoration:none;white-space:nowrap}
 .brand b{color:var(--mg);text-shadow:0 0 14px rgba(255,63,216,.55)}
 .who{display:flex;gap:8px;align-items:center;font:600 12px var(--mono);color:var(--dim);white-space:nowrap}
-.who #lvl{color:var(--ink);border:1px solid var(--ln);padding:3px 8px;border-radius:6px}
+.who .atk{color:var(--ok);border:1px solid rgba(45,255,160,.45);padding:3px 8px;border-radius:6px;transition:opacity .3s,color .3s,border-color .3s}.who .atk.idle{color:var(--dim);border-color:var(--ln);opacity:.7} .who #lvl{color:var(--ink);border:1px solid var(--ln);padding:3px 8px;border-radius:6px}
 nav.tabs{display:flex;gap:4px;margin-left:auto}
 nav.tabs a{font:600 13px var(--mono);color:var(--dim);text-decoration:none;padding:10px 12px;border-radius:8px;border:1px solid transparent;min-height:44px;display:flex;align-items:center}
 nav.tabs a.on{color:var(--cy);border-color:rgba(25,227,255,.4);background:rgba(25,227,255,.08);box-shadow:0 0 14px rgba(25,227,255,.15)}
@@ -174,7 +174,7 @@ details.obj .ot{flex:1}details.obj>:not(summary){margin-left:2px}details.obj>.bt
 <body>
 <header class="top">
  <a class="brand" href="#home">SEC+<b>//</b>801</a>
- <div class="who"><span id="lvl">L1 Recruit</span><span id="xp">0 XP</span></div>
+ <div class="who"><span id="atk" class="atk idle" title="Active study time today — runs while you're using the app, pauses when you go idle">⏱ 0:00</span><span id="lvl">L1 Recruit</span><span id="xp">0 XP</span></div>
  <nav class="tabs" aria-label="Main">
   <a href="#home" data-v="home">HUD</a><a href="#guide" data-v="guide">Guide</a><a href="#cards" data-v="cards">Cards</a><a href="#labs" data-v="labs">Labs</a><a href="#exam" data-v="exam">Exam</a>
  </nav>
@@ -666,7 +666,7 @@ function startSession(mode,opt){
  if(mode==='miss')SES.queue=shuffle(Object.keys(S.miss||{}).filter(id=>ALL[id]&&ALL[id].kind!=='f'&&!S.miss[id].fx));
  today();go('run');advance();
 }
-function tick(){if(!SES)return;const now=Date.now();today().ms+=Math.min(now-SES.last,5*6e4);SES.last=now}
+function tick(){if(!SES)return;SES.last=Date.now()}
 const card=id=>({t:ALL[id].kind,id});
 function relearnNext(){const i=SES.relearn.findIndex(r=>SES.st.n>=r.at);return i<0?null:card(SES.relearn.splice(i,1)[0].id)}
 function nextNew(ignoreCap){
@@ -806,7 +806,7 @@ function renderHome(){
  $('#view').innerHTML=`
  ${homeExtras()}<section class="hero">
   <div class="panel glow launch">
-   <div class="ringwrap">${ring(f)}<div class="ringt"><b class="mono">${Math.round(t.ms/6e4)}</b><span>/ ${S.set.mins} min today</span></div></div>
+   <div class="ringwrap">${ring(f)}<div class="ringt"><b class="mono" id="ringn">${Math.round(t.ms/6e4)}</b><span>/ ${S.set.mins} min today</span></div></div>
    <div class="lgo">
     <div class="lbl cy">${SES&&!SES.finished?'Session in progress':'Next mission'}</div>
     <h1>${SES&&!SES.finished?'Resume your run':'Daily Run'}</h1>
@@ -1094,6 +1094,16 @@ function route(){let h=location.hash.slice(1)||'home';if(!VIEWS[h])h='home';if(h
 load();
 window.addEventListener('hashchange',()=>{route();scrollTo(0,0)});
 setInterval(updClock,1000);
+/* ---------- active study timer: counts time while the app is open and you're using it ---------- */
+const IDLE=2*6e4;let ATL=Date.now(),ATT=Date.now(),ATS=Date.now(),ATF=0;
+['pointerdown','keydown','touchstart','scroll','wheel'].forEach(e=>addEventListener(e,()=>{ATL=Date.now()},{passive:true,capture:true}));
+function atOn(now){if(document.visibilityState!=='visible')return false;if(now-ATL<IDLE)return true;return !!(SES&&!SES.finished&&location.hash==='#run'&&now-ATL<5*6e4)}
+function atTick(){const now=Date.now(),on=atOn(now),d=Math.min(now-ATT,5e3);ATT=now;const t=today();if(on){t.ms+=d;ATF=1}
+ const el=$('#atk');if(el){const ms=t.ms,h=Math.floor(ms/36e5);el.textContent='⏱ '+(h?h+':'+String(Math.floor(ms%36e5/6e4)).padStart(2,'0')+':'+String(Math.floor(ms%6e4/1e3)).padStart(2,'0'):fmt(ms));el.classList.toggle('idle',!on)}
+ const rn=$('#ringn');if(rn)rn.textContent=Math.round(t.ms/6e4);
+ if(ATF&&now-ATS>6e4){ATS=now;ATF=0;save()}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){ATT=Date.now();ATL=Date.now()}else{atTick();if(ATF){ATF=0;ATS=Date.now();save()}}});
+setInterval(atTick,1000);atTick();
 route();
 }
 
